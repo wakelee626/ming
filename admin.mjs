@@ -1,12 +1,21 @@
 import http from 'node:http';
 import {readFile} from 'node:fs/promises';
+import {timingSafeEqual} from 'node:crypto';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = path.join(root, 'data');
 const savesDir = path.join(dataDir, 'saves');
-const ADMIN_KEY = process.env.ADMIN_KEY || 'admin2026';
+const ADMIN_KEY = process.env.ADMIN_KEY || '';
+if (!ADMIN_KEY) {
+  console.error('错误：必须通过环境变量 ADMIN_KEY 设置管理密钥后方可启动管理面板。');
+  process.exit(1);
+}
+const safeEq = (a, b) => {
+  const ba = Buffer.from(String(a || '')), bb = Buffer.from(String(b || ''));
+  return ba.length === bb.length && timingSafeEqual(ba, bb);
+};
 
 const readJson = async f => { try { return JSON.parse(await readFile(f, 'utf8')); } catch { return null; } };
 
@@ -17,7 +26,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && route === '/api/admin') {
     let raw = ''; for await (const p of req) { raw += p; if (Buffer.byteLength(raw) > 8192) break; }
     let a; try { a = JSON.parse(raw); } catch { return send(400, { error: '无效 JSON' }); }
-    if (a.adminKey !== ADMIN_KEY) return send(403, { error: '管理密钥错误' });
+    if (!safeEq(a.adminKey, ADMIN_KEY)) return send(403, { error: '管理密钥错误' });
     const users = await readJson(path.join(dataDir, 'users.json')) || {};
     const list = [];
     for (const u of Object.values(users)) {
@@ -46,4 +55,5 @@ const server = http.createServer(async (req, res) => {
   send(404, { error: '未找到' });
 });
 
-server.listen(Number(process.env.ADMIN_PORT || 60001), '0.0.0.0', () => console.log(`管理面板：http://0.0.0.0:${server.address().port}`));
+const host = process.env.ADMIN_HOST || '127.0.0.1';
+server.listen(Number(process.env.ADMIN_PORT || 60001), host, () => console.log(`管理面板：http://${host}:${server.address().port}`));

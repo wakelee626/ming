@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import {mkdtemp,rm,mkdir,writeFile,readFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {initial,validateAction,validateRequest,simulate,settle,validateResult,chat,applyChat,applyOffice,applyArmy,applyRivalAction,applyPolicy,applyAssignment,applyExam,initialFactions,testAiConnectivity,officeDuties,eventForSeason,triggeredEvent,TOKEN_BUDGET,TURN_TOKEN_COST} from '../engine.mjs';
-import {createGameServer} from '../server.mjs';
-const action=s=>({gameId:s.id,revision:s.revision,requestId:crypto.randomUUID(),mode:'ai',policy:1});
+import {initial,validateAction,validateRequest,simulate,settle,validateResult,parseAiJson,chat,applyChat,applyOffice,applyArmy,applyRivalAction,applyPolicy,applyAssignment,applyExam,applyProvinceAction,initialFactions,testAiConnectivity,officeDuties,eventForSeason,triggeredEvent,TOKEN_BUDGET,TURN_TOKEN_COST} from '../engine.mjs';
+import {createGameServer,validateAiBaseUrl} from '../server.mjs';
+const action=s=>({gameId:s.id,revision:s.revision,requestId:crypto.randomUUID(),mode:'ai',decree:'例行朝议'});
 const result=()=>({title:'赈济奏报',narrative:'赈粮送达，士绅有所抵制。',summary:'已经赈灾。',delta:[-6,8,0,-2],reactions:['百姓稍安'],delayed:[{after:1,text:'农事恢复',delta:[3,2,0,0]}]});
 test('free decree with AI mode requires a server key',async()=>{let s=initial(),a={...action(s),policy:undefined,decree:'赈济陕西'};assert.equal(validateAction(s,a),true);await assert.rejects(simulate(s,a),/配置并测试/)});
 test('schema rejects wrong dimensions, non-finite values and invalid delay',()=>{for(const patch of [{delta:[1,2]},{delta:[NaN,0,0,0]},{delayed:[{after:0,text:'a',delta:[0,0,0,0]}]},{title:' '},{reactions:null}])assert.throws(()=>validateResult({...result(),...patch}));const clamped=validateResult({...result(),delta:[18,18,18,18]});assert.ok(clamped.delta[1]+clamped.delta[2]+clamped.delta[3]<=18)});
 test('delayed event resolves once on next year, year changes bounded',async()=>{let s=initial(),a=action(s);s=settle(s,a,validateResult(result()),{skipEvents:true,skipFinance:true});assert.equal(s.pending.length,1);const next=settle(s,action(s),{...result(),delta:[0,0,0,0],delayed:[]},{skipEvents:true,skipFinance:true});assert.deepEqual(next.stats,s.stats.map((v,i)=>v+[3,2,0,0][i]));assert.equal(next.pending.length,0);assert.deepEqual(next.log.at(-1).due,['农事恢复'])});
-test('AI adapter sends server context and parses JSON without leaking key',async()=>{let called=false;const s=initial(),a={...action(s),mode:'ai',policy:undefined,decree:'削减宗室开支'};const r=await simulate(s,a,{DEEPSEEK_API_KEY:'test-secret'},async(url,options)=>{called=true;assert.equal(url,'https://api.deepseek.com/chat/completions');assert.equal(options.headers.Authorization,'Bearer test-secret');let b=JSON.parse(options.body);assert.equal(b.response_format.type,'json_object');assert.match(b.messages[1].content,/削减宗室/);assert.ok(!options.body.includes('test-secret'));return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(result())}}]})});assert.ok(called);assert.equal(r.title,'赈济奏报')});
+test('AI adapter sends server context and parses JSON without leaking key',async()=>{let called=false;const s=initial(),a={...action(s),mode:'ai',policy:undefined,decree:'削减宗室开支'};const r=await simulate(s,a,{DEEPSEEK_API_KEY:'test-secret'},async(url,options)=>{called=true;assert.equal(url,'https://api.deepseek.com/chat/completions');assert.equal(options.headers.Authorization,'Bearer test-secret');let b=JSON.parse(options.body);assert.match(b.messages[1].content,/削减宗室/);assert.ok(!options.body.includes('test-secret'));return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(result())}}]})});assert.ok(called);assert.equal(r.title,'赈济奏报')});
 test('provider error, truncated, empty, malformed and timeout responses do not resolve',async()=>{for(const fake of [async()=>new Response('',{status:401}),async()=>Response.json({choices:[{finish_reason:'length',message:{content:'{}'}}]}),async()=>Response.json({choices:[{finish_reason:'stop',message:{content:' '}}]}),async()=>Response.json({choices:[{finish_reason:'stop',message:{content:'oops'}}]}),async()=>{throw Error('test-secret')}])await assert.rejects(simulate(initial(),{mode:'ai',decree:'赈灾'},{DEEPSEEK_API_KEY:'test-secret'},fake),e=>!e.message.includes('test-secret'))});
 test('testAiConnectivity reports ok, no-key, invalid, timeout and malformed',async()=>{assert.equal((await testAiConnectivity({},async()=>{})).ok,false);const ok=await testAiConnectivity({DEEPSEEK_API_KEY:'k'},async()=>Response.json({choices:[{finish_reason:'stop',message:{content:'{"ok":true}'}}]}));assert.equal(ok.ok,true);const invalid=await testAiConnectivity({DEEPSEEK_API_KEY:'k'},async()=>new Response('',{status:401}));assert.equal(invalid.ok,false);assert.match(invalid.error,/无效/);const timeout=await testAiConnectivity({DEEPSEEK_API_KEY:'k'},async()=>{throw Object.assign(Error('t'),{name:'TimeoutError'})});assert.equal(timeout.ok,false);assert.match(timeout.error,/超时/);const malformed=await testAiConnectivity({DEEPSEEK_API_KEY:'k'},async()=>Response.json({choices:[{finish_reason:'length',message:{content:'{}'}}]}));assert.equal(malformed.ok,false);assert.match(malformed.error,/响应异常/)});
 test('all simulated runs terminate and stats stay in range',async()=>{const fake=async()=>Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(result())}}]});for(let k=0;k<50;k++){let s=initial();while(!s.ending){let a={...action(s),policy:(s.turn+k)%6};s=settle(s,a,await simulate(s,a,{DEEPSEEK_API_KEY:'k'},fake));assert.ok(s.stats[0]>=0&&s.stats.slice(1).every(v=>v>=0&&v<=100));assert.ok(s.turn<=68)}assert.ok(s.ending)}});
@@ -91,7 +91,7 @@ test('松锦之战 damages Liaodong armies',()=>{const s=initial();const s1641=i
 test('内库 transfers via privyRelease and grows passively',()=>{const s=initial();assert.equal(s.privy,200);const n=settle(s,{...action(s),privyRelease:50},validateResult({...result(),delta:[0,0,0,0],delayed:[]}),{skipEvents:true,skipFinance:true});assert.equal(n.privy,151);assert.equal(n.stats[0],s.stats[0]+50);assert.throws(()=>validateAction(s,{...action(s),privyRelease:999}),/内帑/)});
 test('commander appointment stores commander and boosts training per turn',()=>{const s=initial();let n=applyArmy(s,{action:'appoint',armyId:'guanning-tieqi',ministerId:'yuanchonghuan'});assert.equal(n.armies.find(a=>a.id==='guanning-tieqi').commander,'yuanchonghuan');const base=n.armies.find(a=>a.id==='guanning-tieqi').training;n=settle(n,action(n),validateResult({...result(),delta:[0,0,0,0],delayed:[]}),{skipEvents:true});assert.equal(n.armies.find(a=>a.id==='guanning-tieqi').training,base+1);n=applyArmy(n,{action:'dismiss',armyId:'guanning-tieqi'});assert.equal(n.armies.find(a=>a.id==='guanning-tieqi').commander,null)});
 test('treasury at zero triggers fiscal crisis without immediate death',()=>{const s=initial();s.stats[0]=0;const n=settle(s,action(s),validateResult({...result(),delta:[0,0,0,0],delayed:[]}),{skipEvents:true});assert.equal(n.ending,null);assert.ok(n.stats[1]<s.stats[1]);assert.ok(n.stats[2]<s.stats[2])});
-test('multi-user: signup, login and per-user data isolation',async()=>{await mkdir('.test-data',{recursive:true});const dir=await mkdtemp(path.resolve('.test-data/ming-auth-'));const server=await createGameServer({dataDir:dir,requireAuth:true,env:{DEEPSEEK_API_KEY:'k'},fetcher:async()=>Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(result())}}]})});await new Promise(r=>server.listen(0,'127.0.0.1',r));const base=`http://127.0.0.1:${server.address().port}`;const post=(route,a,token)=>fetch(base+route,{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(a)});const get=(route,token)=>fetch(base+route,{headers:token?{Authorization:'Bearer '+token}:{}});try{assert.equal((await fetch(base+'/api/game')).status,401);const sa=await (await post('/api/signup',{username:'张三',password:'123456'})).json();assert.ok(sa.token&&sa.state&&sa.state.stats[0]===600);assert.equal((await post('/api/login',{username:'张三',password:'wrongpass'})).status,401);assert.equal((await post('/api/signup',{username:'张三',password:'123456'})).status,409);const sb=await (await post('/api/signup',{username:'李四',password:'654321'})).json();const aiTest=await (await post('/api/aitest',{apiKey:'user-key'},sa.token)).json();assert.equal(aiTest.ok,true);const ta=await (await post('/api/turn',{gameId:sa.state.id,revision:sa.state.revision,requestId:crypto.randomUUID(),mode:'ai',policy:0},sa.token)).json();assert.equal(ta.state.turn,1);const gb=await (await get('/api/game',sb.token)).json();assert.equal(gb.state.turn,0);assert.equal(gb.state.stats[0],600);const ga=await (await get('/api/game',sa.token)).json();assert.equal(ga.state.turn,1);assert.equal(ga.state.stats[0],442)}finally{server.closeAllConnections();server.close();await rm(dir,{recursive:true,force:true})}});
+test('multi-user: signup, login and per-user data isolation',async()=>{await mkdir('.test-data',{recursive:true});const dir=await mkdtemp(path.resolve('.test-data/ming-auth-'));const server=await createGameServer({dataDir:dir,requireAuth:true,env:{DEEPSEEK_API_KEY:'k'},fetcher:async()=>Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(result())}}]})});await new Promise(r=>server.listen(0,'127.0.0.1',r));const base=`http://127.0.0.1:${server.address().port}`;const post=(route,a,token)=>fetch(base+route,{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(a)});const get=(route,token)=>fetch(base+route,{headers:token?{Authorization:'Bearer '+token}:{}});try{assert.equal((await fetch(base+'/api/game')).status,401);const sa=await (await post('/api/signup',{username:'张三',password:'123456'})).json();assert.ok(sa.token&&sa.state&&sa.state.stats[0]===600);assert.equal((await post('/api/login',{username:'张三',password:'wrongpass'})).status,401);assert.equal((await post('/api/signup',{username:'张三',password:'123456'})).status,409);const sb=await (await post('/api/signup',{username:'李四',password:'654321'})).json();const aiTest=await (await post('/api/aitest',{apiKey:'user-key'},sa.token)).json();assert.equal(aiTest.ok,true);const ta=await (await post('/api/turn',{gameId:sa.state.id,revision:sa.state.revision,requestId:crypto.randomUUID(),mode:'ai',decree:'例行朝议'},sa.token)).json();assert.equal(ta.state.turn,1);const gb=await (await get('/api/game',sb.token)).json();assert.equal(gb.state.turn,0);assert.equal(gb.state.stats[0],600);const ga=await (await get('/api/game',sa.token)).json();assert.equal(ga.state.turn,1);assert.equal(ga.state.stats[0],442)}finally{server.closeAllConnections();server.close();await rm(dir,{recursive:true,force:true})}});
 test('initial carries rivals and event frontier/rival effects apply',()=>{const s=initial();assert.ok(s.rivals.length>=14);assert.equal(s.rivals.find(r=>r.id==='hongtaiji').alive,true);const s4=initial();s4.turn=4;const n=settle(s4,action(s4),validateResult({...result(),delta:[0,0,0,0],delayed:[]}));assert.equal(n.frontier.manchu,s4.frontier.manchu+6);assert.equal(n.rivals.find(r=>r.id==='hongtaiji').strength,s4.rivals.find(r=>r.id==='hongtaiji').strength+5);assert.equal(n.rivals.find(r=>r.id==='duoergun').strength,s4.rivals.find(r=>r.id==='duoergun').strength+5)});
 test('皇太极崩 event kills hongtaiji and promotes Dorgon',()=>{const s60=initial();s60.turn=60;const n=settle(s60,action(s60),validateResult({...result(),delta:[0,0,0,0],delayed:[]}));assert.equal(n.rivals.find(r=>r.id==='hongtaiji').alive,false);assert.equal(n.rivals.find(r=>r.id==='duoergun').title,'摄政王')});
 test('rival actions apply deterministic effects and side checks',()=>{const s=initial();let n=applyRivalAction(s,{rivalId:'lizicheng',action:'围剿'});assert.equal(n.rivals.find(r=>r.id==='lizicheng').strength,s.rivals.find(r=>r.id==='lizicheng').strength-8);assert.equal(n.stats[0],s.stats[0]-40);n=applyRivalAction(n,{rivalId:'lizicheng',action:'招抚'});assert.equal(n.rivals.find(r=>r.id==='lizicheng').relation,s.rivals.find(r=>r.id==='lizicheng').relation+15);n=applyRivalAction(n,{rivalId:'hongtaiji',action:'议和'});assert.equal(n.frontier.manchu,s.frontier.manchu-8);assert.equal(n.rivals.find(r=>r.id==='hongtaiji').relation,s.rivals.find(r=>r.id==='hongtaiji').relation+20);n=applyRivalAction(n,{rivalId:'hongtaiji',action:'离间'});assert.equal(n.rivals.find(r=>r.id==='hongtaiji').ambition,s.rivals.find(r=>r.id==='hongtaiji').ambition-10);assert.throws(()=>applyRivalAction(s,{rivalId:'lizicheng',action:'议和'}),/议和/);assert.throws(()=>applyRivalAction(s,{rivalId:'hongtaiji',action:'招抚'}),/招抚/)});
@@ -123,3 +123,245 @@ test('faction dominance triggers 党争 events and settle shifts faction power',
 test('applyOffice appoint and dismiss shift faction power',()=>{const s=initial();let n=applyOffice(s,{action:'create',title:'测试官职',duty:'户'});const off=n.offices.at(-1);const before=n.factions.find(f=>f.id==='东林').power;n=applyOffice(n,{action:'appoint',officeId:off.id,ministerId:'huangdaozhou'});assert.equal(n.factions.find(f=>f.id==='东林').power,before+10);n=applyOffice(n,{action:'dismiss',officeId:off.id});assert.equal(n.factions.find(f=>f.id==='东林').power,before)});
 
 
+
+test('step1: applyOffice prevents duplicate appoint, loyalty farming, zero-treasury farming and derives stats',()=>{
+  const s=initial();
+  const poor=structuredClone(s);poor.stats[0]=10;
+  assert.throws(()=>applyOffice(poor,{action:'create',title:'缺银官职',duty:'户'}),/国库/);
+  const created=applyOffice(s,{action:'create',title:'督粮道',duty:'户'});
+  assert.equal(created.stats[3],s.stats[3]-3);
+  const off=created.offices.at(-1);
+  const m0=created.ministers.find(x=>x.id==='huangdaozhou').loyalty;
+  const app=applyOffice(created,{action:'appoint',officeId:off.id,ministerId:'huangdaozhou'});
+  assert.equal(app.ministers.find(x=>x.id==='huangdaozhou').loyalty,m0+3);
+  assert.throws(()=>applyOffice(app,{action:'appoint',officeId:off.id,ministerId:'huangdaozhou'}),/已任此职/);
+  const dis=applyOffice(app,{action:'dismiss',officeId:off.id});
+  assert.equal(dis.ministers.find(x=>x.id==='huangdaozhou').loyalty,m0);
+  // Zero-treasury dismiss + re-appoint cannot mint free silver
+  const broke=structuredClone(app);broke.stats[0]=0;
+  const brokeDis=applyOffice(broke,{action:'dismiss',officeId:off.id});
+  assert.equal(brokeDis.stats[0],0);
+  const brokeRe=applyOffice(brokeDis,{action:'appoint',officeId:off.id,ministerId:'huangdaozhou'});
+  assert.equal(brokeRe.stats[0],0);
+});
+
+test('step1: applyRivalAction checks treasury, blocks duplicate same-turn action, persists court loss',()=>{
+  const s=initial();
+  const poor=structuredClone(s);poor.stats[0]=10;
+  assert.throws(()=>applyRivalAction(poor,{rivalId:'lizicheng',action:'围剿'}),/国库/);
+  assert.throws(()=>applyRivalAction(poor,{rivalId:'hongtaiji',action:'离间'}),/国库/);
+  const n1=applyRivalAction(s,{rivalId:'lizicheng',action:'围剿'});
+  assert.throws(()=>applyRivalAction(n1,{rivalId:'lizicheng',action:'围剿'}),/已对/);
+  const peace=applyRivalAction(s,{rivalId:'hongtaiji',action:'议和'});
+  assert.equal(peace.stats[3],s.stats[3]-2);
+  const nextTurn=settle(n1,action(n1),validateResult({...result(),delta:[0,0,0,0],delayed:[]}),{skipEvents:true,skipFinance:true});
+  assert.doesNotThrow(()=>applyRivalAction(nextTurn,{rivalId:'lizicheng',action:'围剿'}));
+});
+
+test('step1: exam-recruited minister is accepted by validateResult and updated in settle',()=>{
+  const s=initial();s.turn=4;
+  const held=applyExam(s,{action:'hold'});
+  const cand=held.exam.candidates[0];
+  const rec=applyExam(held,{action:'recruit',candidateId:cand.candidateId});
+  const r=validateResult({...result(),delta:[0,0,0,0],delayed:[],ministers:[{id:cand.candidateId,loyaltyDelta:5,relationDelta:4,healthDelta:-2,prestigeDelta:3}]},rec);
+  assert.equal(r.ministers.length,1);
+  assert.equal(r.ministers[0].id,cand.candidateId);
+  const next=settle(rec,action(rec),r,{skipEvents:true,skipFinance:true});
+  assert.equal(next.ministers.find(m=>m.id===cand.candidateId).relation,54);
+});
+
+test('step1: ending calculation does not confuse treasury silver with 0-100 core stats',()=>{
+  const s=initial();s.turn=67;s.stats[0]=600;
+  for(const p of s.provinces){p.popular=20;p.garrison=20;}
+  for(const m of s.ministers)if(m.alive)m.loyalty=20;
+  const end=settle(s,action(s),validateResult({...result(),delta:[0,0,0,0],delayed:[]}),{skipEvents:true,skipFinance:true});
+  assert.equal(end.turn,68);
+  assert.equal(end.ending,'残山待复');
+});
+
+test('step1: AI adapter sends availableTech/availableCivic, strips fenced JSON, skips unknown tech ids and falls back on 400',async()=>{
+  const s=initial();
+  let calls=0,capturedCtx=null;
+  const r=await simulate(s,action(s),{DEEPSEEK_API_KEY:'k',DEEPSEEK_MODEL:'gpt-4o-mini',DEEPSEEK_BASE_URL:'https://api.example.com/v1'},async(url,opt)=>{
+    calls++;
+    const body=JSON.parse(opt.body);
+    assert.equal('thinking' in body,false);
+    if(calls===1){assert.deepEqual(body.response_format,{type:'json_object'});return new Response('unsupported',{status:400});}
+    assert.equal('response_format' in body,false);
+    capturedCtx=JSON.parse(body.messages[1].content);
+    const payload={...result(),frontier:{manchu:99},tech:{progress:[{id:'made-up-tech',gain:20},{id:'farm-tun',gain:15}],unlock:['made-up']}};
+    return Response.json({choices:[{finish_reason:'stop',message:{content:'```json\n'+JSON.stringify(payload)+'\n```'}}]});
+  });
+  assert.equal(calls,2);
+  assert.ok(Array.isArray(capturedCtx.availableTech)&&capturedCtx.availableTech.some(t=>t.id==='farm-tun'));
+  assert.ok(Array.isArray(capturedCtx.availableCivic)&&capturedCtx.availableCivic.length>0);
+  assert.equal(r.frontier.manchu,15);
+  assert.deepEqual(r.tech.progress,[{id:'farm-tun',gain:15}]);
+  assert.deepEqual(r.tech.unlock,[]);
+  assert.deepEqual(parseAiJson('```json\n{"ok":1}\n```'),{ok:1});
+});
+
+test('step1: SSRF validation blocks private/internal URLs and user API keys are encrypted at rest',async()=>{
+  assert.throws(()=>validateAiBaseUrl('http://127.0.0.1:60001'),/https/);
+  assert.throws(()=>validateAiBaseUrl('https://127.0.0.1:8080'),/私有|IP/);
+  assert.throws(()=>validateAiBaseUrl('https://169.254.169.254/latest'),/私有|IP/);
+  assert.throws(()=>validateAiBaseUrl('https://localhost/v1'),/内网|本地/);
+  assert.throws(()=>validateAiBaseUrl('file:///etc/passwd'),/https/);
+  assert.equal(validateAiBaseUrl('https://api.deepseek.com/v1/'),'https://api.deepseek.com/v1');
+
+  await mkdir('.test-data',{recursive:true});
+  const dir=await mkdtemp(path.resolve('.test-data/ming-sec-'));
+  let seenKey='';
+  const fetcher=async(url,opt)=>{seenKey=opt.headers.Authorization;return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(result())}}]})};
+  let server=await createGameServer({dataDir:dir,requireAuth:true,fetcher});
+  await new Promise(r=>server.listen(0,'127.0.0.1',r));
+  try{
+    const base=`http://127.0.0.1:${server.address().port}`;
+    const post=(route,a,tok)=>fetch(base+route,{method:'POST',headers:{'Content-Type':'application/json',...(tok?{Authorization:'Bearer '+tok}:{})},body:JSON.stringify(a)});
+    const su=await (await post('/api/signup',{username:'安全测',password:'secret123'})).json();
+    assert.equal((await post('/api/aitest',{apiKey:'sk-super-secret-xyz',baseUrl:'https://127.0.0.1/v1'},su.token)).status,400);
+    assert.equal((await post('/api/aitest',{apiKey:'sk-super-secret-xyz',baseUrl:'https://api.deepseek.com/v1'},su.token)).status,200);
+    const rawUsers=await readFile(path.join(dir,'users.json'),'utf8');
+    assert.ok(!rawUsers.includes('sk-super-secret-xyz'));
+    assert.ok(rawUsers.includes('enc:v1:'));
+    server.closeAllConnections();await new Promise(r=>server.close(r));
+    server=await createGameServer({dataDir:dir,requireAuth:true,fetcher});
+    await new Promise(r=>server.listen(0,'127.0.0.1',r));
+    const base2=`http://127.0.0.1:${server.address().port}`;
+    const turnRes=await fetch(base2+'/api/turn',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+su.token},body:JSON.stringify(action(su.state))});
+    assert.equal(turnRes.status,200);
+    assert.equal(seenKey,'Bearer sk-super-secret-xyz');
+  }finally{server.closeAllConnections();await new Promise(r=>server.close(r));await rm(dir,{recursive:true,force:true})}
+});
+
+test('step1: admin.html does not use innerHTML/insertAdjacentHTML for user data',async()=>{
+  const html=await readFile(new URL('../admin.html',import.meta.url),'utf8');
+  assert.ok(!html.includes('innerHTML')&&!html.includes('insertAdjacentHTML'));
+});
+
+test('step2: static serving supports ETag/304, long-lived image cache, compression and lightweight SVG map',async()=>{
+  await mkdir('.test-data',{recursive:true});
+  const dir=await mkdtemp(path.resolve('.test-data/ming-static-'));
+  const server=await createGameServer({dataDir:dir,env:{DEEPSEEK_API_KEY:'k'}});
+  await new Promise(r=>server.listen(0,'127.0.0.1',r));
+  try{
+    const base=`http://127.0.0.1:${server.address().port}`;
+    const imgRes=await fetch(base+'/scenes/units/rocket.webp');
+    assert.equal(imgRes.status,200);
+    assert.match(imgRes.headers.get('cache-control')||'',/max-age=86400/);
+    const etag=imgRes.headers.get('etag');
+    assert.ok(etag);
+    const notMod=await fetch(base+'/scenes/units/rocket.webp',{headers:{'If-None-Match':etag}});
+    assert.equal(notMod.status,304);
+    const jsRes=await fetch(base+'/client.js',{headers:{'Accept-Encoding':'gzip'}});
+    assert.equal(jsRes.status,200);
+    assert.match(jsRes.headers.get('vary')||'',/Accept-Encoding/);
+    const mapSrc=await readFile(new URL('../dist/campaign-map.js',import.meta.url),'utf8');
+    assert.ok(!mapSrc.includes('feTurbulence'));
+  }finally{server.closeAllConnections();await new Promise(r=>server.close(r));await rm(dir,{recursive:true,force:true})}
+});
+
+test('step3: 1630 袁崇焕之死 choice kills/cleans up Yuan Chonghuan and 1644 supports hunt-lizicheng variant',()=>{
+  const s=initial();s.turn=8; // 1630春
+  const off=s.offices.find(o=>o.id==='liaodongdushi');off.holder='yuanchonghuan';
+  s.ministers.find(m=>m.id==='yuanchonghuan').office=off.id;
+  s.armies.find(a=>a.id==='liaodong-jun').commander='yuanchonghuan';
+  const killed=settle(s,{...action(s),eventChoice:1},validateResult({...result(),delta:[0,0,0,0],delayed:[]}),{skipFinance:true});
+  const yuan=killed.ministers.find(m=>m.id==='yuanchonghuan');
+  assert.equal(yuan.alive,false);
+  assert.equal(killed.offices.find(o=>o.id==='liaodongdushi').holder,null);
+  assert.equal(killed.armies.find(a=>a.id==='liaodong-jun').commander,null);
+  const evDefault=eventForSeason({turn:64,flags:[]});
+  const evHunted=eventForSeason({turn:64,flags:['hunt-lizicheng']});
+  assert.equal(evDefault.id,'jiashen-1644');
+  assert.notEqual(evDefault.text,evHunted.text);
+  assert.ok(evHunted.effects.delta[0]>evDefault.effects.delta[0]);
+});
+
+test('step3: client.js scrubs apiKey from localStorage, hydrates chats from counsel and keeps base.css reachable',async()=>{
+  const src=await readFile(new URL('../dist/client.js',import.meta.url),'utf8');
+  assert.ok(src.includes('syncChatsFromState'));
+  assert.ok(src.includes('clearSessionDrafts'));
+  assert.ok(!src.includes('function buildAiConfig('));
+  assert.ok(!src.includes('function svgNode('));
+  assert.match(src,/writeAiCfg=c=>localStorage\.setItem\(aiCfgKey,JSON\.stringify\(\{model:/);
+  const css=await readFile(new URL('../dist/base.css',import.meta.url),'utf8');
+  assert.ok(css.length>1000);
+});
+
+test('map-upgrade: Jiangshan Ming atlas covers all 16 provinces, relief & zoom-6 tiles exist, and excludes CHGIS prefectures', async () => {
+  const { existsSync } = await import('node:fs');
+  const distDir = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '../dist');
+  const atlas = JSON.parse(await readFile(path.join(distDir, 'map/ming-atlas.json'), 'utf8'));
+  const provinces = JSON.parse(await readFile(new URL('../data/provinces.json', import.meta.url), 'utf8'));
+  assert.match(atlas.license, /GPL-3\.0/);
+  assert.equal('prefectures' in atlas, false);
+  for (const p of provinces) {
+    const geo = atlas.provinces[p.id];
+    assert.ok(geo && typeof geo.d === 'string' && geo.d.length > 20, `missing province geometry for ${p.id}`);
+    assert.ok(Array.isArray(geo.anchor) && geo.anchor.length === 2, `missing anchor for ${p.id}`);
+  }
+  assert.ok(existsSync(path.join(distDir, 'map/terrain_relief.webp')));
+  assert.ok(existsSync(path.join(distDir, 'map/terrain_relief_mobile.webp')));
+  const idx = JSON.parse(await readFile(path.join(distDir, 'map/tiles/index.json'), 'utf8'));
+  assert.ok(idx.levels['6'].length >= 50);
+  for (const key of idx.levels['6']) {
+    const [x, y] = key.split('_');
+    assert.ok(existsSync(path.join(distDir, 'map/tiles/6', x, `${y}.webp`)), `missing zoom-6 tile ${key}`);
+  }
+});
+
+test('regional-gameplay: applyProvinceAction enforces regional rules, once-per-season limit, costs and side effects', () => {
+  const s = initial();
+  // Shaanxi starts in 旱灾 (develop 40, popular 40) -> relief gives +12 popular
+  const relieved = applyProvinceAction(s, { provinceId: 'shaanxi', action: 'relief', requestId: 'p1' });
+  assert.equal(relieved.stats[0], s.stats[0] - 25);
+  assert.equal(relieved.provinces.find(p => p.id === 'shaanxi').popular, 52);
+  assert.throws(() => applyProvinceAction(relieved, { provinceId: 'shaanxi', action: 'reclaim', requestId: 'p2' }), /本季已在陕西施行/);
+  // Maritime only allowed for coastal provinces
+  assert.throws(() => applyProvinceAction(s, { provinceId: 'shaanxi', action: 'maritime', requestId: 'p3' }), /沿海/);
+  const mar = applyProvinceAction(s, { provinceId: 'fujian', action: 'maritime', requestId: 'p4' });
+  assert.equal(mar.provinces.find(p => p.id === 'fujian').tax, s.provinces.find(p => p.id === 'fujian').tax + 6);
+  assert.equal(mar.armies.find(a => a.id === 'fujian-shuishi').equipment, s.armies.find(a => a.id === 'fujian-shuishi').equipment + 3);
+  // Frontier province fortify reduces manchu threat and boosts stationed army
+  const fort = applyProvinceAction(s, { provinceId: 'liaodong', action: 'fortify', requestId: 'p5' });
+  assert.equal(fort.frontier.manchu, s.frontier.manchu - 3);
+  assert.equal(fort.armies.find(a => a.id === 'liaodong-jun').morale, s.armies.find(a => a.id === 'liaodong-jun').morale + 4);
+  // Rich province levy yields +45 silver at cost of popular -9, develop -3
+  const levied = applyProvinceAction(s, { provinceId: 'nanzhili', action: 'levy', requestId: 'p6' });
+  assert.equal(levied.stats[0], s.stats[0] + 45);
+  assert.equal(levied.provinces.find(p => p.id === 'nanzhili').popular, s.provinces.find(p => p.id === 'nanzhili').popular - 9);
+  // Turn settle resets provinceActionsDone and records structured detail
+  const settled = settle(relieved, action(relieved), validateResult({ ...result(), delta: [-10, 2, 1, 0], delayed: [] }));
+  assert.deepEqual(settled.provinceActionsDone, []);
+  const det = settled.log.at(-1).detail;
+  assert.ok(det && det.finance && typeof det.finance.net === 'number');
+  assert.ok(Array.isArray(det.provinces) && det.provinces.length > 0);
+});
+
+test('regional-gameplay: HTTP /api/province works and /api/game exposes provinceActions and financeSummary', async () => {
+  await mkdir('.test-data', { recursive: true });
+  const dir = await mkdtemp(path.resolve('.test-data/ming-prov-'));
+  const server = await createGameServer({ dataDir: dir, env: { DEEPSEEK_API_KEY: 'k' } });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const g0 = await (await fetch(base + '/api/game')).json();
+    assert.ok(g0.provinceActions.length === 5);
+    assert.ok(g0.provinceRegions.liaodong.frontier === true);
+    assert.ok(typeof g0.financeSummary.net === 'number');
+    const res = await fetch(base + '/api/province', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ gameId: g0.state.id, revision: g0.state.revision, requestId: crypto.randomUUID(), provinceId: 'liaodong', action: 'fortify' })
+    });
+    assert.equal(res.status, 200);
+    const g1 = await res.json();
+    assert.equal(g1.state.frontier.manchu, g0.state.frontier.manchu - 3);
+    assert.ok(g1.state.provinceDecrees.includes('辽东：筑城整备'));
+  } finally {
+    server.closeAllConnections();
+    await new Promise(r => server.close(r));
+    await rm(dir, { recursive: true, force: true });
+  }
+});

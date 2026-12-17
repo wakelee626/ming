@@ -5,84 +5,84 @@
       "name": "刀盾兵",
       "role": "近战接敌 · 掩护阵线",
       "equipment": "腰刀、藤牌、棉甲",
-      "image": "/scenes/units/shield.png"
+      "image": "/scenes/units/shield.webp"
     },
     "pike": {
       "name": "长枪兵",
       "role": "列阵拒马 · 固守要冲",
       "equipment": "长枪、铁盔、布面甲",
-      "image": "/scenes/units/pike.png"
+      "image": "/scenes/units/pike.webp"
     },
     "musket": {
       "name": "鸟铳兵",
       "role": "轮番齐射 · 远程压制",
       "equipment": "鸟铳、火药、铅弹",
-      "image": "/scenes/units/musket.png"
+      "image": "/scenes/units/musket.webp"
     },
     "artillery": {
       "name": "火炮兵",
       "role": "攻城守隘 · 重火支援",
       "equipment": "火炮、炮车、弹药",
-      "image": "/scenes/units/artillery.png"
+      "image": "/scenes/units/artillery.webp"
     },
     "cavalry": {
       "name": "骑兵",
       "role": "机动突击 · 侦察追击",
       "equipment": "战马、长矛、马刀",
-      "image": "/scenes/units/cavalry.png"
+      "image": "/scenes/units/cavalry.webp"
     },
     "naval": {
       "name": "水兵",
       "role": "操舟巡防 · 接舷作战",
       "equipment": "战船、钩索、腰刀",
-      "image": "/scenes/units/naval.png"
+      "image": "/scenes/units/naval.webp"
     },
     "rocket": {
       "name": "火箭兵",
       "role": "神机火箭 · 齐射破敌",
       "equipment": "神机火箭、发射架、火药",
-      "image": "/scenes/units/rocket.png",
+      "image": "/scenes/units/rocket.webp",
       "requires": "gun-cannon"
     },
     "dragoon": {
       "name": "龙骑兵",
       "role": "骑马机动 · 下马齐射",
       "equipment": "火铳、战马、马刀",
-      "image": "/scenes/units/dragoon.png",
+      "image": "/scenes/units/dragoon.webp",
       "requires": "gun-musket"
     },
     "grenadier": {
       "name": "掷弹兵",
       "role": "破阵攻坚 · 投掷爆破",
       "equipment": "手雷、腰刀、铁甲",
-      "image": "/scenes/units/grenadier.png",
+      "image": "/scenes/units/grenadier.webp",
       "requires": "gun-breech"
     },
     "ironclad": {
       "name": "铁甲水兵",
       "role": "铁甲战舰 · 海疆争锋",
       "equipment": "蒸汽铁甲舰、舰炮、锚链",
-      "image": "/scenes/units/ironclad.png",
+      "image": "/scenes/units/ironclad.webp",
       "requires": "steam-warship"
     },
     "aircorps": {
       "name": "气球侦察兵",
       "role": "升空瞭望 · 洞悉敌情",
       "equipment": "热气球、望远镜、信号旗",
-      "image": "/scenes/units/aircorps.png",
+      "image": "/scenes/units/aircorps.webp",
       "requires": "air-balloon"
     },
     "machinegunner": {
       "name": "机关枪手",
       "role": "连发扫射 · 压制集群",
       "equipment": "机关枪、弹药箱、护具",
-      "image": "/scenes/units/machinegunner.png",
+      "image": "/scenes/units/machinegunner.webp",
       "requires": "gun-machine"
     }
   },
   "armies": {
     "jingying": {
-      "image": "/scenes/armies/jingying.png",
+      "image": "/scenes/armies/jingying.webp",
       "composition": [
         {
           "unitId": "shield",
@@ -123,7 +123,7 @@
       ]
     },
     "liaodong-jun": {
-      "image": "/scenes/armies/liaodong-jun.png",
+      "image": "/scenes/armies/liaodong-jun.webp",
       "composition": [
         {
           "unitId": "shield",
@@ -148,7 +148,7 @@
       ]
     },
     "guanning-tieqi": {
-      "image": "/scenes/armies/guanning-tieqi.png",
+      "image": "/scenes/armies/guanning-tieqi.webp",
       "composition": [
         {
           "unitId": "musket",
@@ -165,7 +165,7 @@
       ]
     },
     "jizhen-jun": {
-      "image": "/scenes/armies/jizhen-jun.png",
+      "image": "/scenes/armies/jizhen-jun.webp",
       "composition": [
         {
           "unitId": "shield",
@@ -190,7 +190,7 @@
       ]
     },
     "xuanda-jun": {
-      "image": "/scenes/armies/xuanda-jun.png",
+      "image": "/scenes/armies/xuanda-jun.webp",
       "composition": [
         {
           "unitId": "shield",
@@ -215,7 +215,7 @@
       ]
     },
     "datong-jun": {
-      "image": "/scenes/armies/datong-jun.png",
+      "image": "/scenes/armies/datong-jun.webp",
       "composition": [
         {
           "unitId": "shield",
@@ -244,7 +244,7 @@
       ]
     },
     "taiyuan-jun": {
-      "image": "/scenes/armies/taiyuan-jun.png",
+      "image": "/scenes/armies/taiyuan-jun.webp",
       "composition": [
         {
           "unitId": "shield",
@@ -269,7 +269,7 @@
       ]
     },
     "ningxia-jun": {
-      "image": "/scenes/armies/ningxia-jun.png",
+      "image": "/scenes/armies/ningxia-jun.webp",
       "composition": [
         {
           "unitId": "shield",
@@ -298,7 +298,7 @@
       ]
     },
     "guyuan-jun": {
-      "image": "/scenes/armies/guyuan-jun.png",
+      "image": "/scenes/armies/guyuan-jun.webp",
       "composition": [
         {
           "unitId": "shield",
@@ -323,7 +323,7 @@
       ]
     },
     "yansui-jun": {
-      "image": "/scenes/armies/yansui-jun.png",
+      "image": "/scenes/armies/yansui-jun.webp",
       "composition": [
         {
           "unitId": "shield",
@@ -348,7 +348,7 @@
       ]
     },
     "shaanxi-jun": {
-      "image": "/scenes/armies/shaanxi-jun.png",
+      "image": "/scenes/armies/shaanxi-jun.webp",
       "composition": [
         {
           "unitId": "shield",
@@ -373,7 +373,7 @@
       ]
     },
     "tianxiong-jun": {
-      "image": "/scenes/armies/tianxiong-jun.png",
+      "image": "/scenes/armies/tianxiong-jun.webp",
       "composition": [
         {
           "unitId": "shield",
@@ -398,7 +398,7 @@
       ]
     },
     "zhejiang-shuishi": {
-      "image": "/scenes/armies/zhejiang-shuishi.png",
+      "image": "/scenes/armies/zhejiang-shuishi.webp",
       "composition": [
         {
           "unitId": "shield",
@@ -423,7 +423,7 @@
       ]
     },
     "fujian-shuishi": {
-      "image": "/scenes/armies/fujian-shuishi.png",
+      "image": "/scenes/armies/fujian-shuishi.webp",
       "composition": [
         {
           "unitId": "shield",
@@ -448,7 +448,7 @@
       ]
     },
     "dengzhou-shuishi": {
-      "image": "/scenes/armies/dengzhou-shuishi.png",
+      "image": "/scenes/armies/dengzhou-shuishi.webp",
       "composition": [
         {
           "unitId": "shield",
@@ -473,7 +473,7 @@
       ]
     },
     "guangdong-shuishi": {
-      "image": "/scenes/armies/guangdong-shuishi.png",
+      "image": "/scenes/armies/guangdong-shuishi.webp",
       "composition": [
         {
           "unitId": "shield",
@@ -494,7 +494,7 @@
       ]
     },
     "chuan-jun": {
-      "image": "/scenes/armies/chuan-jun.png",
+      "image": "/scenes/armies/chuan-jun.webp",
       "composition": [
         {
           "unitId": "shield",
@@ -515,7 +515,7 @@
       ]
     },
     "huguang-jun": {
-      "image": "/scenes/armies/huguang-jun.png",
+      "image": "/scenes/armies/huguang-jun.webp",
       "composition": [
         {
           "unitId": "shield",
@@ -536,7 +536,7 @@
       ]
     },
     "shandong-jun": {
-      "image": "/scenes/armies/shandong-jun.png",
+      "image": "/scenes/armies/shandong-jun.webp",
       "composition": [
         {
           "unitId": "shield",
